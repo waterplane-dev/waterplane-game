@@ -36,7 +36,7 @@ public class GameView extends View {
     static final float LEVEL_LEN = 2600;
     static final float GRAVITY = 95, THRUST = 235, PLANE = 15;
 
-    static final int T_ROCK = 0, T_CLOUD = 1, T_CURSOR = 2, T_REEF = 3, T_FINISH = 4;
+    static final int T_ROCK = 0, T_CLOUD = 1, T_CURSOR = 2, T_REEF = 3, T_FINISH = 4, T_FLOE = 5;
 
     static class Ob {
         int type;
@@ -56,6 +56,8 @@ public class GameView extends View {
     boolean holding, skimming, paused, finishPlaced, sunk;
     // Steers itself through the gaps; set from the launch intent to record demos.
     boolean autopilot;
+    // 1 Harbor Run, 2 Cold Start (ice fjord; a mockup so far)
+    int level = 1;
     final Sfx sfx = new Sfx();
     float warnTimer;
     int cursors, cursorsTotal, score, stars;
@@ -78,6 +80,7 @@ public class GameView extends View {
     final Paint wing = new Paint(Paint.ANTI_ALIAS_FLAG), body = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint tail = new Paint(Paint.ANTI_ALIAS_FLAG), shine = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint beam = new Paint(Paint.ANTI_ALIAS_FLAG), fuelP = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint aurora = new Paint(Paint.ANTI_ALIAS_FLAG), deepIce = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path chev = new Path(), tailPath = new Path(), tmp = new Path(), star = new Path();
     final RectF r = new RectF();
     final RectF[] diffBtn = {new RectF(), new RectF(), new RectF()};
@@ -127,6 +130,15 @@ public class GameView extends View {
         cursorGlow.setShader(new RadialGradient(0, 0, 7 * u, 0x88F5A93F, 0x00F5A93F, Shader.TileMode.CLAMP));
         rockP.setShader(new LinearGradient(0, 20 * u, 0, seaY, 0xFF1C3F48, 0xFF08161C, Shader.TileMode.CLAMP));
         fuelP.setShader(new LinearGradient(4 * u, 0, 34 * u, 0, AMBER, CORAL, Shader.TileMode.CLAMP));
+        if (level == 2) {
+            sky.setShader(new LinearGradient(0, 0, 0, seaY, new int[]{DEEP, NIGHT, 0xFF123A44},
+                    new float[]{0, 0.55f, 1}, Shader.TileMode.CLAMP));
+            seaP.setShader(new LinearGradient(0, seaY, 0, H, 0xFF0B3F4A, DEEP, Shader.TileMode.CLAMP));
+            glow.setShader(new RadialGradient(W * 0.78f, 16 * u, H * 0.45f, new int[]{0x44E9F4F2, 0x1486D0C8, 0x00E9F4F2},
+                    new float[]{0, 0.4f, 1}, Shader.TileMode.CLAMP));
+            rockP.setShader(new LinearGradient(0, 20 * u, 0, seaY, 0xFFEAF6F6, 0xFF8CC3CB, Shader.TileMode.CLAMP));
+            deepIce.setShader(new LinearGradient(0, seaY, 0, H, 0x5586D0C8, 0x0086D0C8, Shader.TileMode.CLAMP));
+        }
         if (state == MENU) py = 46 * u;
     }
 
@@ -322,13 +334,13 @@ public class GameView extends View {
                     float rockTop = o.light ? o.top + 9 * u : o.top;
                     if (circleRect(cx, py, rad, sx + 1.2f * u, rockTop + 1.2f * u, sx + o.w - 1.2f * u, seaY)
                             || (o.light && circleRect(cx, py, rad, sx + o.w / 2 - 2.2f * u, o.top, sx + o.w / 2 + 2.2f * u, rockTop))) {
-                        crash(o.light ? "Clipped the lighthouse" : "Hit the rocks", false); return;
+                        crash(level == 2 ? (o.light ? "Flattened a hut" : "Hit an iceberg") : o.light ? "Clipped the lighthouse" : "Hit the rocks", false); return;
                     }
                     break;
                 }
                 case T_CLOUD:
                     if (circleRect(cx, py, rad, sx + 1.8f * u, -10 * u, sx + o.w - 1.8f * u, o.bot - 2.2f * u)) {
-                        crash("Lost in the storm", false); return;
+                        crash(level == 2 ? "Speared by an icicle" : "Lost in the storm", false); return;
                     }
                     break;
                 case T_REEF:
@@ -384,13 +396,14 @@ public class GameView extends View {
 
             Ob c = new Ob(); c.type = T_CLOUD; c.x = x; c.w = w; c.bot = g - gap / 2; c.seed = rnd.nextFloat() * 10;
             c.y = g;
-            c.path = cloudPath(w, c.bot); obs.add(c);
+            c.path = level == 2 ? icePath(w, c.bot) : cloudPath(w, c.bot); obs.add(c);
 
             float top = g + gap / 2;
             if (top < seaY - 6 * u) {
                 Ob k = new Ob(); k.type = T_ROCK; k.x = x; k.w = w; k.top = top; k.seed = rnd.nextFloat() * 10;
                 k.light = top < seaY - 32 * u && rnd.nextFloat() < 0.4f;
-                k.path = rockPath(w, k.light ? top + 9 * u : top); obs.add(k);
+                k.path = level == 2 ? bergPath(w, k.light ? top + 9 * u : top) : rockPath(w, k.light ? top + 9 * u : top);
+                obs.add(k);
             }
             if (rnd.nextFloat() < 0.75f) addCursor(x + w / 2, g);
 
@@ -403,6 +416,12 @@ public class GameView extends View {
                 if (rnd.nextFloat() < 0.6f) addCursor(rf.x + rf.w / 2, rf.top - 11 * u);
             } else if (roll < 0.6f) {
                 addCursor(x + w + (sp - w) / 2, (18 + rnd.nextFloat() * 50) * u);
+            }
+            if (level == 2 && rnd.nextFloat() < 0.7f) {
+                // Ice floes lie on the water between gates; skimming refuels only on open water.
+                Ob fl = new Ob(); fl.type = T_FLOE; fl.w = (8 + rnd.nextFloat() * 9) * u;
+                fl.x = x + w + 3 * u + rnd.nextFloat() * Math.max(0, sp - w - fl.w - 6 * u); fl.top = seaY - 1.2f * u;
+                obs.add(fl);
             }
             nextSpawn = x + sp;
         }
@@ -424,6 +443,40 @@ public class GameView extends View {
         p.lineTo(w * 0.8f, top + 0.4f * u);
         for (int i = n - 1; i > 0; i--) p.lineTo(w - rnd.nextFloat() * 2.4f * u, seaY - (seaY - top) * i / n);
         p.lineTo(w + 1.5f * u, seaY + 2 * u);
+        p.close();
+        return p;
+    }
+
+    // Overhanging ice cliff: a slab with icicles hanging to bot.
+    Path icePath(float w, float bot) {
+        Path p = new Path();
+        p.moveTo(-1.5f * u, -5 * u);
+        p.lineTo(w + 1.5f * u, -5 * u);
+        p.lineTo(w + 1.5f * u, bot - 7 * u - rnd.nextFloat() * 3 * u);
+        int n = 7;
+        for (int i = n - 1; i >= 0; i--) {
+            float x0 = w * (i + 1) / n, xm = w * (i + 0.5f) / n;
+            boolean longOne = (i % 2 == 0) == (rnd.nextFloat() < 0.7f);
+            float tip = longOne ? bot - rnd.nextFloat() * 1.5f * u : bot - (3 + rnd.nextFloat() * 3) * u;
+            p.lineTo(x0, bot - (5.5f + rnd.nextFloat() * 2) * u);
+            p.lineTo(xm, tip);
+        }
+        p.lineTo(-1.5f * u, bot - 6.5f * u);
+        p.close();
+        return p;
+    }
+
+    // Faceted iceberg rising from the sea to top.
+    Path bergPath(float w, float top) {
+        Path p = new Path();
+        float peak = w * (0.35f + rnd.nextFloat() * 0.3f);
+        p.moveTo(-2 * u, seaY + 2 * u);
+        p.lineTo(w * 0.05f, seaY - (seaY - top) * 0.45f);
+        p.lineTo(peak - w * 0.18f, top + 2.5f * u);
+        p.lineTo(peak, top);
+        p.lineTo(peak + w * 0.2f, top + 3.2f * u);
+        p.lineTo(w * 0.97f, seaY - (seaY - top) * 0.55f);
+        p.lineTo(w + 2 * u, seaY + 2 * u);
         p.close();
         return p;
     }
@@ -466,7 +519,7 @@ public class GameView extends View {
         if (thrust) {
             for (int i = 0; i < 2; i++)
                 emit(tx, ty + (rnd.nextFloat() - 0.5f) * u, -12 * u, (rnd.nextFloat() - 0.5f) * 6 * u, 0.32f,
-                        (0.5f + rnd.nextFloat() * 0.5f) * u, rnd.nextBoolean() ? AMBER : CORAL, 0);
+                        (0.5f + rnd.nextFloat() * 0.5f) * u, level == 2 ? (rnd.nextBoolean() ? AMBER : FOAM) : rnd.nextBoolean() ? AMBER : CORAL, 0);
         } else if (rnd.nextFloat() < 0.6f) {
             emit(tx, ty, -6 * u, (rnd.nextFloat() - 0.5f) * 3 * u, 0.5f, 0.45f * u, 0x88E9F4F2, 0);
         }
@@ -548,8 +601,43 @@ public class GameView extends View {
             float sx = ((starX[i] * W - cam * 0.02f) % W + W) % W;
             c.drawCircle(sx, starY[i] * seaY, (0.12f + (i % 3) * 0.08f) * u, fill);
         }
+        if (level == 2) {
+            fill.setColor(0xFFE9F4F2);
+            c.drawCircle(W * 0.78f, 16 * u, 3.4f * u, fill);
+            fill.setColor(0xFF0A1B28);
+            c.drawCircle(W * 0.78f + 1.4f * u, 15.2f * u, 3 * u, fill);
+            drawAurora(c);
+            islands(c, 0.05f, 17 * u, 0xFF14313C, 0.7f);
+            islands(c, 0.12f, 10 * u, 0xFF0C2430, 3.1f);
+            return;
+        }
         islands(c, 0.06f, 9 * u, 0xFF132C3E, 0.7f);
         islands(c, 0.16f, 5.5f * u, 0xFF0C2131, 3.1f);
+    }
+
+    // Northern lights: curtains of light hanging from a waving upper edge, with a coral fringe.
+    void drawAurora(Canvas c) {
+        float step = W / 80f;
+        for (int b = 0; b < 3; b++) {
+            float base = (12 + b * 9) * u, hgt = (16 - b * 3) * u, ph = b * 2.1f, drift = cam * (0.01f + b * 0.004f) / u;
+            tmp.reset();
+            for (float x = 0; x <= W + step; x += step) {
+                float xn = x / u + drift;
+                float y = base + (float) (Math.sin(xn * 0.035 + ph + time * 0.25) * 4 + Math.sin(xn * 0.09 + ph * 2 + time * 0.4) * 1.6) * u;
+                if (x == 0) tmp.moveTo(x, y); else tmp.lineTo(x, y);
+            }
+            for (float x = W + step; x >= 0; x -= step) {
+                float xn = x / u + drift;
+                float y = base + hgt + (float) (Math.sin(xn * 0.035 + ph + time * 0.25) * 4 + Math.sin(xn * 0.21 + ph) * 2.2) * u;
+                tmp.lineTo(x, y);
+            }
+            tmp.close();
+            aurora.setShader(new LinearGradient(0, base - 6 * u, 0, base + hgt + 6 * u,
+                    new int[]{0x00EC6F55, 0x30EC6F55, 0x6646E0B0, 0x2246E0B0, 0x0046E0B0},
+                    new float[]{0, 0.18f, 0.4f, 0.75f, 1}, Shader.TileMode.CLAMP));
+            aurora.setAlpha(b == 0 ? 255 : 170 - b * 30);
+            c.drawPath(tmp, aurora);
+        }
     }
 
     void islands(Canvas c, float par, float hgt, int color, float ph) {
@@ -572,12 +660,21 @@ public class GameView extends View {
         c.drawRect(0, seaY, W, H, seaP);
         fill.setShader(null);
         // Sun-glow ripples, like the icon's reflection stripes
-        float sunX = W * 0.74f;
+        float sunX = level == 2 ? W * 0.78f : W * 0.74f;
+        if (level == 2) {
+            for (Ob o : obs) {
+                if (o.type != T_ROCK && o.type != T_REEF) continue;
+                float sx = o.x - cam;
+                tmp.reset(); tmp.moveTo(sx - 2 * u, seaY); tmp.lineTo(sx + o.w + 2 * u, seaY);
+                tmp.lineTo(sx + o.w + 6 * u, seaY + 14 * u); tmp.lineTo(sx - 6 * u, seaY + 14 * u); tmp.close();
+                c.drawPath(tmp, deepIce);
+            }
+        }
         for (int k = 0; k < 9; k++) {
             float y = seaY + 1.6f * u + k * 2.2f * u;
             float hw = (20 - k * 1.9f) * u * (0.85f + 0.15f * (float) Math.sin(time * 2.1f + k * 1.3f));
-            fill.setColor(AMBER);
-            fill.setAlpha(Math.max(0, 70 - k * 7));
+            fill.setColor(level == 2 ? FOAM : AMBER);
+            fill.setAlpha(Math.max(0, (level == 2 ? 45 : 70) - k * 7));
             float ox = (k % 2 == 0 ? -1.5f : 1.5f) * u;
             r.set(sunX - hw + ox, y, sunX + hw + ox, y + (1.1f - k * 0.05f) * u);
             c.drawRoundRect(r, u, u, fill);
@@ -607,6 +704,17 @@ public class GameView extends View {
         if (sx > W + 20 * u || sx + o.w < -20 * u) return;
         switch (o.type) {
             case T_CLOUD: {
+                if (level == 2) {
+                    c.save(); c.translate(sx, 0);
+                    fill.setColor(0xFFFFFFFF);
+                    fill.setShader(new LinearGradient(0, Math.max(0, o.bot - 30 * u), 0, o.bot, 0xFF2E5662, 0xFFCFE8EA, Shader.TileMode.CLAMP));
+                    c.drawPath(o.path, fill);
+                    fill.setShader(null);
+                    stroke.setColor(0xCCE9F4F2); stroke.setStrokeWidth(0.4f * u);
+                    c.drawPath(o.path, stroke);
+                    c.restore();
+                    break;
+                }
                 boolean flash = ((time * 0.6f + o.seed) % 4f) < 0.07f;
                 c.save(); c.translate(sx, 0);
                 if (flash) { fill.setShader(null); fill.setColor(0xFF8FA6C4); }
@@ -633,7 +741,17 @@ public class GameView extends View {
             case T_REEF: {
                 c.save(); c.translate(sx, 0);
                 c.drawPath(o.path, rockP);
-                stroke.setColor(0x4436A3A8); stroke.setStrokeWidth(0.35f * u);
+                if (level == 2) {
+                    // shadowed right face
+                    c.save(); c.clipPath(o.path);
+                    fill.setShader(null); fill.setColor(0x552E5662);
+                    tmp.reset(); tmp.moveTo(o.w * 0.5f, (o.light ? o.top + 9 * u : o.top) - u);
+                    tmp.lineTo(o.w + 3 * u, o.top); tmp.lineTo(o.w + 3 * u, seaY); tmp.lineTo(o.w * 0.3f, seaY); tmp.close();
+                    c.drawPath(tmp, fill);
+                    c.restore();
+                    stroke.setColor(0x99FFFFFF);
+                } else stroke.setColor(0x4436A3A8);
+                stroke.setStrokeWidth(0.35f * u);
                 c.drawPath(o.path, stroke);
                 c.restore();
                 // foam collar
@@ -641,7 +759,15 @@ public class GameView extends View {
                 fill.setAlpha(120 + (int) (60 * Math.sin(time * 4 + o.x)));
                 r.set(sx - 2 * u, seaY - 0.5f * u, sx + o.w + 2 * u, seaY + 0.9f * u);
                 c.drawRoundRect(r, u, u, fill);
-                if (o.light) drawLighthouse(c, sx + o.w / 2, o.top);
+                if (o.light) { if (level == 2) drawHut(c, sx + o.w / 2, o.top); else drawLighthouse(c, sx + o.w / 2, o.top); }
+                break;
+            }
+            case T_FLOE: {
+                fill.setShader(null);
+                fill.setColor(0xFF7FB3BC);
+                r.set(sx, o.top + 0.5f * u, sx + o.w, seaY + 0.6f * u); c.drawRoundRect(r, 0.8f * u, 0.8f * u, fill);
+                fill.setColor(0xFFE3F1F2);
+                r.set(sx + 0.4f * u, o.top, sx + o.w - 0.4f * u, o.top + 1.1f * u); c.drawRoundRect(r, 0.6f * u, 0.6f * u, fill);
                 break;
             }
             case T_CURSOR: {
@@ -675,6 +801,26 @@ public class GameView extends View {
                 break;
             }
         }
+    }
+
+    // Level 2's lighthouse: a snowed-in hut with a lit window, on the berg's shoulder.
+    void drawHut(Canvas c, float cx, float top) {
+        float hw = 3.2f * u, base = top + 9 * u;
+        fill.setShader(null);
+        fill.setColor(0xFF7A3A33);
+        c.drawRect(cx - hw, base - 5.2f * u, cx + hw, base + 0.4f * u, fill);
+        fill.setColor(FOAM);
+        tmp.reset(); tmp.moveTo(cx - hw - 1.2f * u, base - 4.8f * u); tmp.lineTo(cx, base - 8.6f * u);
+        tmp.lineTo(cx + hw + 1.2f * u, base - 4.8f * u); tmp.close();
+        c.drawPath(tmp, fill);
+        float flick = 0.85f + 0.15f * (float) Math.sin(time * 9);
+        beam.setColor(AMBER); beam.setAlpha((int) (70 * flick));
+        c.drawCircle(cx + 1.2f * u, base - 2.4f * u, 4 * u, beam);
+        fill.setColor(AMBER); fill.setAlpha((int) (255 * flick));
+        c.drawRect(cx + 0.2f * u, base - 3.4f * u, cx + 2.2f * u, base - 1.4f * u, fill);
+        fill.setAlpha(255);
+        fill.setColor(0xFF4A2622);
+        c.drawRect(cx - 2.2f * u, base - 3.6f * u, cx - 0.6f * u, base + 0.4f * u, fill);
     }
 
     void drawLighthouse(Canvas c, float cx, float top) {
@@ -766,7 +912,7 @@ public class GameView extends View {
         text.setTextSize(4.2f * u); text.setColor(AMBER);
         c.drawText("▌ " + cursors, W - m, 10 * u, text);
         text.setTextSize(2.4f * u); text.setColor(0xAAE9F4F2);
-        c.drawText("LVL 1 · " + DIFF[diff], W - m, 14.6f * u, text);
+        c.drawText("LVL " + level + " · " + DIFF[diff], W - m, 14.6f * u, text);
 
         if (state == PLAY && !paused) {
             text.setTextAlign(Paint.Align.CENTER);
@@ -817,7 +963,7 @@ public class GameView extends View {
         c.drawText("WATERPLANE", cx, 22 * u, text);
         text.clearShadowLayer();
         text.setTextSize(3.6f * u); text.setColor(AMBER);
-        String sub = "> level 1 · harbor run" + (((time % 1.1f) < 0.6f) ? "_" : " ");
+        String sub = (level == 2 ? "> level 2 · cold start" : "> level 1 · harbor run") + (((time % 1.1f) < 0.6f) ? "_" : " ");
         c.drawText(sub, cx, 30 * u, text);
 
         float bw = Math.min(W * 0.17f, 34 * u), bh = 10 * u, gapX = 3 * u;

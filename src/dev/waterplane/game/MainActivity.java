@@ -27,6 +27,8 @@ public class MainActivity extends Activity {
         // another app cannot launch the store build with it on.
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         game.autopilot = debuggable && getIntent().getBooleanExtra("autopilot", false);
+        // Level 2 is a mockup for now; only a debuggable build can jump to it.
+        if (debuggable && getIntent().getIntExtra("level", 1) == 2) game.level = 2;
         setContentView(game);
     }
 
