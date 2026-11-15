@@ -17,3 +17,6 @@ fastlane/report.xml
 # machine-local wrappers (signing with the owner's key)
 *.local.sh
 CLAUDE.local.md
+
+# waterplane repo-health state (machine-local)
+.waterplane/repohealth*

@@ -15,6 +15,7 @@ Waterplane Game is a small Android side-scroller in which you fly the waterplane
 - Signing: `build.sh` uses the `UPLOAD_*` environment first, then `keystore.properties` (gitignored; format in `keystore.properties.example`), then `~/.android/debug.keystore`. A machine-local `signed.local.sh` (gitignored) may fill `UPLOAD_*` and run `build.sh`; `CLAUDE.local.md` says how, where present. Never write a password into a tracked file. Passwords reach apksigner/jarsigner via the environment, never as arguments.
 - There are no tests and no lint. To verify a change, run the game on an emulator and look at screenshots.
 - Sound check without a device: `./tools/render-sfx.sh` runs a scripted flight through the real mixer on the desktop JVM and writes `build/sfx.wav`. Inspect levels with `ffmpeg -i build/sfx.wav -af volumedetect -f null -`. Headless emulators cannot be heard.
+- Launcher icon: an adaptive icon (`res/mipmap-anydpi-v26/ic_launcher.xml`) whose layers `./tools/icon.sh` renders from `brand/icon-bg.svg` and `brand/icon-fg.svg` with headless Chrome. Edit those together with `brand/icon-src.svg` (the Play icon and the legacy `ic_launcher.png`).
 - Autopilot: `adb shell am start -n dev.waterplane.game/.MainActivity --ez autopilot true` makes the game steer itself through the gaps. `docs/demo.gif` was recorded this way.
 - `.waterplane/builds.json` defines the phone's "Game APK" build button, which runs `./build.sh`. Build outputs are collected into `.claude/outbox/` automatically; never copy an APK there by hand.
 

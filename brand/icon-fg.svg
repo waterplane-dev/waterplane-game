@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 768" width="768" height="768">
+  <!-- Adaptive launcher icon, foreground layer: the plane and the cursor of icon-src.svg, on the
+       same 108 dp canvas as icon-bg.svg. Its alpha is also the monochrome (themed) icon. -->
+  <g transform="translate(128,128)">
+    <g transform="translate(40,46) scale(.78) rotate(-12 286 228)">
+      <path d="M128,146 L286,228 L128,310" fill="none" stroke="#0A1B28" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M272,228 L84,228" stroke="#0A1B28" stroke-width="22" stroke-linecap="round"/>
+      <path d="M92,204 L104,228 L92,252" fill="none" stroke="#0A1B28" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M36,252 L108,236 M28,280 L88,268" stroke="#0A1B28" stroke-width="7" stroke-linecap="round" opacity=".35"/>
+    <rect x="300" y="196" width="72" height="18" rx="6" fill="#E9F4F2"/>
+  </g>
+</svg>
