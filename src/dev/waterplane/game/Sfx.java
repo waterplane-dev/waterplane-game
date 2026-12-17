@@ -27,8 +27,9 @@ final class Sfx implements Runnable {
     private float engine, skim, phase, wobble, noiseLp;
     private final Random rnd = new Random(7);
 
-    private Thread thread;
-    private volatile boolean running;
+    // The live mixer thread. A thread mixes only while it is still this one, so an old thread that
+    // outlives a slow stop() can never play alongside (or silence) a newer one.
+    private volatile Thread thread;
 
     Sfx() {
         clips[CLICK] = tones(new float[]{1300}, 0.035f, 60, 0.25f);
@@ -60,23 +61,52 @@ final class Sfx implements Runnable {
     }
 
     void start() {
-        if (running) return;
-        running = true;
+        if (thread != null) return;
         thread = new Thread(this, "sfx");
         thread.setPriority(Thread.MAX_PRIORITY);
         thread.start();
     }
 
     void stop() {
-        running = false;
-        if (thread != null) {
-            try { thread.join(300); } catch (InterruptedException ignored) { }
-            thread = null;
+        Thread t = thread;
+        thread = null;
+        // Drop what was still sounding so a crash tail does not replay on resume.
+        synchronized (voice) { java.util.Arrays.fill(voice, null); }
+        if (t != null) {
+            try { t.join(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         }
     }
 
     @Override
     public void run() {
+        Thread me = Thread.currentThread();
+        short[] out = new short[256];
+        while (thread == me) {
+            AudioTrack track = null;
+            try {
+                track = newTrack();
+                track.play();
+                // A negative write() means the track died (audioserver restart, route change):
+                // build a new one instead of spinning on the dead one.
+                while (thread == me) {
+                    synchronized (voice) { mix(out); }
+                    if (track.write(out, 0, out.length) < 0) break;
+                }
+            } catch (RuntimeException e) {
+                // no audio device right now: stay silent and try again shortly
+            } finally {
+                if (track != null) {
+                    try { track.stop(); } catch (IllegalStateException ignored) { }
+                    track.release();
+                }
+            }
+            if (thread == me) {
+                try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+            }
+        }
+    }
+
+    private static AudioTrack newTrack() {
         int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         AudioTrack.Builder b = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder()
@@ -89,21 +119,7 @@ final class Sfx implements Runnable {
                 .setBufferSizeInBytes(Math.max(min, 4096))
                 .setTransferMode(AudioTrack.MODE_STREAM);
         if (Build.VERSION.SDK_INT >= 26) b.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
-        AudioTrack track;
-        try {
-            track = b.build();
-            track.play();
-        } catch (RuntimeException e) {
-            running = false; // no audio device: play silently
-            return;
-        }
-        short[] out = new short[256];
-        while (running) {
-            synchronized (voice) { mix(out); }
-            track.write(out, 0, out.length);
-        }
-        track.stop();
-        track.release();
+        return b.build();
     }
 
     private void mix(short[] out) {
