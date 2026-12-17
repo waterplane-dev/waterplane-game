@@ -20,7 +20,7 @@ The whole game is three files: `MainActivity.java`, `GameView.java` and `Sfx.jav
 ./build.sh
 ```
 
-This needs Android SDK build-tools 35, platform 35 and JDK 11 or newer.
+This needs Android SDK build-tools 36.1.0, platform 36 and JDK 11 or newer.
 
 To watch the game play itself, launch it with the autopilot extra:
 
