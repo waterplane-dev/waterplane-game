@@ -5,6 +5,7 @@
         android:label="Waterplane Game"
         android:icon="@mipmap/ic_launcher"
         android:hardwareAccelerated="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <activity
             android:name=".MainActivity"

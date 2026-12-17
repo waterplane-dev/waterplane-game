@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.window.OnBackInvokedDispatcher;
 
 public class MainActivity extends Activity {
     private GameView game;
@@ -30,7 +31,13 @@ public class MainActivity extends Activity {
         // Level 2 is a mockup for now; only a debuggable build can jump to it.
         if (debuggable && getIntent().getIntExtra("level", 1) == 2) game.level = 2;
         setContentView(game);
-    }
+        // Android 16 no longer calls onBackPressed for apps targeting SDK 36, so back goes through
+        // this callback from API 33 on (the manifest opts in). On the menu, back leaves the game the
+        // way the system would for a launcher activity: to the background, not finished.
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    () -> { if (!game.back()) moveTaskToBack(true); });
+        }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
@@ -66,6 +73,7 @@ public class MainActivity extends Activity {
         game.pause();
     }
 
+    // Back on API 24-32; from 33 on the callback registered in onCreate handles it.
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
