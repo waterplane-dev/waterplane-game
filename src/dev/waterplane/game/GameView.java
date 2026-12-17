@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -119,7 +120,9 @@ public class GameView extends View {
 
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
+        float oldU = u;
         W = w; H = h; u = h / 100f;
+        if (oldU > 0 && u != oldU) rescaleWorld(u / oldU);
         seaY = 80 * u; PX = W * 0.24f;
         levelLen = LEVEL_LEN * u;
         sky.setShader(new LinearGradient(0, 0, 0, seaY, new int[]{NIGHT, NIGHT2, 0xFF2B3550},
@@ -142,6 +145,24 @@ public class GameView extends View {
         if (state == MENU) py = 46 * u;
     }
 
+    // The world is stored in pixels. When the view is resized mid-run (split screen, fold, a
+    // display-size change), scale it with u so the plane, obstacles and hitboxes still line up,
+    // and pause so the player can pick the run up again.
+    void rescaleWorld(float k) {
+        cam *= k; py *= k; vy *= k; speed *= k; shake *= k;
+        nextSpawn *= k; prevGap *= k;
+        Matrix m = new Matrix();
+        m.setScale(k, k);
+        for (Ob o : obs) {
+            o.x *= k; o.w *= k; o.top *= k; o.bot *= k;
+            o.y *= k;
+            if (o.path != null) o.path.transform(m);
+        }
+        java.util.Arrays.fill(pl, 0);
+        holding = false;
+        if (state == PLAY) paused = true;
+    }
+
     // ---------------------------------------------------------------- flow
 
     void startReady() {
@@ -154,7 +175,7 @@ public class GameView extends View {
         prefs.edit().putInt("diff", diff).apply();
     }
 
-    void toMenu() { state = MENU; stateTime = 0; obs.clear(); paused = false; }
+    void toMenu() { state = MENU; stateTime = 0; obs.clear(); paused = false; invalidate(); }
 
     void crash(String why, boolean water) {
         state = DEAD; stateTime = 0; reason = why; shake = 2.2f * u;
@@ -198,7 +219,15 @@ public class GameView extends View {
         if (state == PLAY) paused = true;
     }
 
-    public void resume() { sfx.start(); }
+    public void resume() { sfx.start(); invalidate(); }
+
+    // The window lost focus (notification shade, a dialog, another app in split screen): the touch
+    // is cancelled, so pause a run rather than let the plane fall unseen.
+    public void interrupt() {
+        holding = false;
+        sfx.engine(0, false);
+        if (state == PLAY) paused = true;
+    }
 
     public boolean back() {
         if (state == MENU) return false;
@@ -229,7 +258,7 @@ public class GameView extends View {
                 state = PLAY; stateTime = 0; vy = -25 * u;
                 break;
             case PLAY:
-                paused = false;
+                if (paused) { paused = false; last = 0; invalidate(); }
                 break;
             default:
                 if (stateTime < 0.8f) break;
@@ -557,7 +586,11 @@ public class GameView extends View {
             if (!paused) update(dt);
             render(c);
         }
-        postInvalidateOnAnimation();
+        // Keep the screen awake only while a run is being flown, and stop drawing frames while
+        // paused (a touch, back or resume starts the loop again), so a paused game can sleep.
+        boolean flying = (state == READY || state == PLAY) && !paused;
+        if (flying != getKeepScreenOn()) setKeepScreenOn(flying);
+        if (!paused) postInvalidateOnAnimation();
     }
 
     void render(Canvas c) {
