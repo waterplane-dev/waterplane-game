@@ -15,8 +15,10 @@ BUNDLETOOL_SHA256="675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c8225
 BUNDLETOOL="${BUNDLETOOL:-$HOME/.cache/bundletool/bundletool-$BUNDLETOOL_VERSION.jar}"
 if [ ! -f "$BUNDLETOOL" ]; then
   mkdir -p "$(dirname "$BUNDLETOOL")"
-  curl -fsSL -o "$BUNDLETOOL.part" \
+  curl -fsSL --proto '=https' -o "$BUNDLETOOL.part" \
     "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+  # Check the download before it takes the trusted cache path, so a bad file never lands there.
+  echo "$BUNDLETOOL_SHA256  $BUNDLETOOL.part" | shasum -a 256 -c --quiet || { rm -f "$BUNDLETOOL.part"; exit 1; }
   mv "$BUNDLETOOL.part" "$BUNDLETOOL"
 fi
 echo "$BUNDLETOOL_SHA256  $BUNDLETOOL" | shasum -a 256 -c --quiet

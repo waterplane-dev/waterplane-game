@@ -11,8 +11,22 @@ platform :android do
     upload_to_play_store(skip_upload_aab: true, skip_upload_apk: true, skip_upload_changelogs: true)
   end
 
+  # build/ also holds everyday debug-key builds (the phone's build button), under the same name.
+  # Refuse those before uploading: a debuggable bundle, or one signed with the Android debug key.
+  def check_release_bundle!(aab)
+    UI.user_error!("No bundle at #{aab}: run ./signed.local.sh ./build.sh (or ./build.sh with keystore.properties) first") unless File.exist?(aab)
+    bundletool = Dir[File.expand_path("~/.cache/bundletool/bundletool-*.jar")].max
+    UI.user_error!("bundletool not found in ~/.cache/bundletool (./build.sh downloads it)") unless bundletool
+    manifest = sh("java", "-jar", bundletool, "dump", "manifest", "--bundle=#{aab}", log: false)
+    UI.user_error!("#{aab} is debuggable (a debug-key build); rebuild with the upload key") if manifest =~ /android:debuggable="true"/
+    cert = sh("keytool", "-printcert", "-jarfile", aab, log: false)
+    UI.user_error!("#{aab} is signed with the Android debug key; rebuild with the upload key") if cert.include?("CN=Android Debug")
+    UI.user_error!("#{aab} carries no signing certificate") unless cert.include?("SHA256:")
+  end
+
   desc "Upload the bundle and listing to a track (default internal) as a draft release"
   lane :release do |options|
+    check_release_bundle!(aab)
     upload_to_play_store(
       aab: aab,
       track: options[:track] || "internal",
